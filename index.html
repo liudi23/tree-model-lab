@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tree Model Lab</title>
+<style>
+  :root{
+    color-scheme: light;
+    --surface:#fcfcfb; --page:#f9f9f7; --ink:#0b0b0b; --ink2:#52514e; --muted:#898781;
+    --grid:#e1e0d9; --baseline:#c3c2b7; --border:rgba(11,11,11,.10);
+    --blue:#2a78d6; --orange:#eb6834; --aqua:#1baf7a; --yellow:#eda100; --violet:#4a3aa7; --red:#e34948;
+    --card:#ffffff;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      color-scheme: dark;
+      --surface:#1a1a19; --page:#0d0d0d; --ink:#ffffff; --ink2:#c3c2b7; --muted:#898781;
+      --grid:#2c2c2a; --baseline:#383835; --border:rgba(255,255,255,.10);
+      --blue:#3987e5; --orange:#d95926; --aqua:#199e70; --yellow:#c98500; --violet:#9085e9; --red:#e66767;
+      --card:#222221;
+    }
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{background:var(--page); color:var(--ink); font-family:system-ui,-apple-system,"Segoe UI",sans-serif; font-size:14px; line-height:1.45; padding:16px;}
+  h1{font-size:21px; letter-spacing:-.01em;}
+  h2{font-size:14px; margin-bottom:6px;}
+  .sub{color:var(--ink2); font-size:12.5px; margin:4px 0 14px; max-width:1200px;}
+  .layout{display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap;}
+  .controls{width:252px; flex:0 0 252px; background:var(--card); border:1px solid var(--border); border-radius:8px; padding:12px;}
+  .main{flex:1 1 640px; min-width:320px; display:flex; flex-direction:column; gap:14px;}
+  .card{background:var(--card); border:1px solid var(--border); border-radius:8px; padding:12px;}
+  .ctl{margin-bottom:11px;}
+  .ctl label{display:flex; justify-content:space-between; font-weight:600; font-size:12.5px;}
+  .ctl label span.val{color:var(--blue); font-variant-numeric:tabular-nums;}
+  .ctl input[type=range]{width:100%; accent-color:var(--blue);}
+  .ctl .hint{font-size:10.8px; color:var(--muted); line-height:1.35; margin-top:1px;}
+  .seg{display:flex; border:1px solid var(--baseline); border-radius:6px; overflow:hidden; margin:4px 0 2px;}
+  .seg button{flex:1; border:0; background:transparent; color:var(--ink2); padding:5px 2px; font-size:12px; cursor:pointer; font-weight:600;}
+  .seg button.on{background:var(--blue); color:#fff;}
+  .btn{border:1px solid var(--baseline); background:transparent; color:var(--ink); border-radius:6px; padding:6px 10px; font-size:12.5px; cursor:pointer; font-weight:600;}
+  .btn.primary{background:var(--blue); border-color:var(--blue); color:#fff;}
+  .chips{display:flex; gap:8px; flex-wrap:wrap; margin:2px 0 8px;}
+  .chip{background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:4px 10px; font-size:12px; color:var(--ink2);}
+  .chip b{color:var(--ink); font-variant-numeric:tabular-nums;}
+  svg{display:block;}
+  svg text{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}
+  .legend{display:flex; gap:14px; flex-wrap:wrap; font-size:11.5px; color:var(--ink2); margin-top:6px;}
+  .legend .sw{display:inline-block; width:14px; height:3px; border-radius:2px; vertical-align:middle; margin-right:5px;}
+  .treewrap{overflow-x:auto;}
+  .cap{font-size:11.5px; color:var(--muted); margin-top:6px;}
+  .crib{font-size:12px; color:var(--ink2); line-height:1.55;}
+  .crib b{color:var(--ink);}
+  .hidden{display:none !important;}
+  .rowflex{display:flex; gap:14px; flex-wrap:wrap;}
+  .rowflex>div{flex:1 1 300px;}
+  a{color:var(--blue);}
+</style>
+</head>
+<body>
+<h1>Tree Model Lab — one picture for nodes, ensembles, gradients, bias &amp; variance</h1>
+<p class="sub">House-price-style data (price in £k vs living area, three quality bands) with a <b>known true function</b> (dashed) —
+synthetic on purpose: bias and variance are defined against the truth, which no real dataset reveals. Everything fits live in your
+browser: a regression tree is grown with the exact greedy SSE algorithm, forests bootstrap-average it, boosting stacks shrunken trees on residuals.</p>
+
+<div class="layout">
+  <!-- ============ CONTROLS ============ -->
+  <div class="controls">
+    <div class="ctl">
+      <label>Model</label>
+      <div class="seg" id="modelSeg">
+        <button data-m="tree" class="on">Tree</button><button data-m="forest">Forest</button><button data-m="gbm">Boosting</button>
+      </div>
+      <div class="hint" id="modelHint"></div>
+    </div>
+    <div class="ctl"><label>max_depth <span class="val" id="v_depth"></span></label>
+      <input type="range" id="depth" min="1" max="8" value="3">
+      <div class="hint">capacity per tree · interaction order (depth 1 = additive stumps)</div></div>
+    <div class="ctl"><label>min_samples_leaf <span class="val" id="v_minleaf"></span></label>
+      <input type="range" id="minleaf" min="1" max="25" value="5">
+      <div class="hint">denoiser — a leaf's mean needs points to be stable</div></div>
+    <div class="ctl" id="ctl_nest"><label>n_estimators <span class="val" id="v_nest"></span></label>
+      <input type="range" id="nest" min="1" max="200" value="50">
+      <div class="hint" id="nestHint">forest: averaging budget (free) · boosting: capacity (brake!)</div></div>
+    <div class="ctl" id="ctl_mf"><label>max_features <span class="val" id="v_mf"></span></label>
+      <input type="range" id="mf" min="1" max="2" value="2">
+      <div class="hint">features eligible per split (of 2: area, quality) — forest's decorrelation dial</div></div>
+    <div class="ctl" id="ctl_lr"><label>learning_rate <span class="val" id="v_lr"></span></label>
+      <input type="range" id="lr" min="0" max="100" value="55">
+      <div class="hint">shrinkage ν — each tree's step size; smaller = smoother path, more rounds</div></div>
+    <hr style="border:none; border-top:1px solid var(--grid); margin:10px 0">
+    <div class="ctl"><label>n_train <span class="val" id="v_ntrain"></span></label>
+      <input type="range" id="ntrain" min="40" max="400" value="150" step="10">
+      <div class="hint">more data → variance shrinks at fixed capacity</div></div>
+    <div class="ctl"><label>noise level <span class="val" id="v_noise"></span></label>
+      <input type="range" id="noise" min="20" max="200" value="100">
+      <div class="hint">σ scale — the irreducible error floor</div></div>
+    <div style="display:flex; gap:8px; margin-top:6px;">
+      <button class="btn" id="reroll">↻ new sample</button>
+      <button class="btn primary" id="bvbtn">bias–var lab</button>
+    </div>
+  </div>
+
+  <!-- ============ MAIN ============ -->
+  <div class="main">
+    <div class="card">
+      <h2 id="predTitle">Prediction vs truth</h2>
+      <div class="chips" id="chips"></div>
+      <svg id="plot" width="700" height="350"></svg>
+      <div class="legend" id="plotLegend"></div>
+    </div>
+
+    <div class="card" id="boostCard">
+      <h2>Inside boosting — how each round's pseudo-targets are generated</h2>
+      <div class="ctl" style="max-width:420px"><label>round m <span class="val" id="v_round"></span></label>
+        <input type="range" id="round" min="1" max="50" value="1"></div>
+      <div class="rowflex">
+        <div>
+          <svg id="genPlot" width="430" height="230"></svg>
+          <div class="cap"><b>① Generation — a subtraction.</b> Good-quality slice: dots = data yᵢ; solid blue = the ensemble
+          F<sub>m−1</sub> built so far; each <b style="color:var(--orange)">orange gap</b> is a pseudo-target
+          rᵢ = yᵢ − F<sub>m−1</sub>(xᵢ). Dashed blue = F after this round adds ν·tree — the gaps to <i>it</i> are what
+          round m+1 will see: trees change the next round's <i>targets</i>, never its features.</div>
+        </div>
+        <div>
+          <svg id="residPlot" width="430" height="230"></svg>
+          <div class="cap"><b>② The gaps become a dataset, ③ a tree fits them.</b> The same subtraction applied to every point (all three
+          quality bands), re-plotted around zero: the pairs (xᵢ, rᵢ) are round m's training set — for squared loss these rᵢ <i>are</i> the negative gradients −∂L/∂F.
+          Solid orange: the tree fitted to them; dashed orange: its shrunken contribution ν·tree actually added to F.</div>
+        </div>
+        <div>
+          <svg id="lossPlot" width="310" height="230"></svg>
+          <div class="cap"><b>④ The ledger.</b> RMSE vs rounds — train keeps falling; test turns back up when accumulated
+          capacity becomes variance. <b>Early stopping lives at the test minimum (▼).</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="assembleCard">
+      <h2>Price assembly — reading a prediction off the boosted trees</h2>
+      <div class="rowflex">
+        <div style="flex:0 1 300px">
+          <div class="ctl"><label>living area <span class="val" id="v_pa_area"></span></label>
+            <input type="range" id="pa_area" min="55" max="300" value="240"></div>
+          <div class="ctl"><label>quality</label>
+            <div class="seg" id="paQSeg">
+              <button data-q="3">Basic</button><button data-q="6" class="on">Good</button><button data-q="9">Excellent</button>
+            </div></div>
+          <div id="paTable" style="font-size:12px"></div>
+        </div>
+        <div>
+          <svg id="paPlot" width="430" height="250"></svg>
+          <div class="cap">The running total <b>F₀ + ν·Σ leafₘ(x)</b> as rounds accumulate: each step is one tree's
+          ν-scaled leaf amendment for this house. The series converges because residuals — and hence leaf values — shrink.
+          This point is marked ✕ on the main prediction plot.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 id="treeTitle">Tree anatomy</h2>
+      <div class="ctl hidden" id="ctl_which" style="max-width:420px"><label>show tree # <span class="val" id="v_which"></span></label>
+        <input type="range" id="which" min="1" max="50" value="1"></div>
+      <div class="treewrap"><svg id="treePlot" width="700" height="300"></svg></div>
+      <div class="cap" id="treeCap"></div>
+    </div>
+
+    <div class="card" id="bvCard">
+      <h2>Bias–variance lab <span style="font-weight:400; color:var(--muted)">(quality = Good slice)</span></h2>
+      <div class="ctl" style="max-width:420px"><label>R — simulated retrainings <span class="val" id="v_bvR">30</span></label>
+        <input type="range" id="bvR" min="5" max="200" value="30">
+        <div class="hint">press “bias–var lab” to (re)run with this R — R sharpens the measurement and sizes the averaged predictor f̄_R</div></div>
+      <div class="rowflex">
+        <div>
+          <svg id="bvPlot" width="430" height="250"></svg>
+          <div class="cap">Each thin line = the model refit on a <b>fresh sample from the same world</b>. Scatter of the lines = variance.
+          Offset of their <b>mean (solid blue)</b> from the <b>truth (dashed)</b> = bias. “Bias is the error that survives averaging; variance is the error averaging kills.”</div>
+        </div>
+        <div>
+          <svg id="bvBars" width="430" height="250"></svg>
+          <div class="cap" id="bvCap">Decomposition of expected test MSE on the grid (units k£², additive): bias² + variance + noise = total.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card crib">
+      <b>Crib — what to try:</b> ① Tree, depth 1→8: watch leaves multiply, steps shrink, spaghetti (bias–var lab) widen while its mean locks onto the truth — capacity trades bias for variance.
+      ② Forest: raise n_estimators — test RMSE and variance fall then <i>plateau</i> (more trees is free); drop max_features to 1 — trees decorrelate, the ρσ² floor drops.
+      ③ Boosting, depth 1–2: step the round slider — each tree eats the remaining residual (the gradient); crank learning_rate to 1 — test curve U-turns early (capacity!); at ν=0.05 the path is smooth and the minimum late.
+      ④ Everywhere: min_samples_leaf is the denoiser; n_train shrinks variance; noise sets the floor no model beats.
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ---------- utilities ---------- */
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let seed=11; let rng=mulberry32(seed);
+function gauss(){let u=1-rng(),v=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+const QUALS=[3,6,9], QNAME={3:"Basic",6:"Good",9:"Excellent"};
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function QCOL(){return {3:css('--aqua'),6:css('--blue'),9:css('--violet')}}
+
+/* ---------- ground truth & data ---------- */
+function fTrue(a,q){
+  const m={3:0.72,6:1.0,9:1.30}[q];
+  let v=m*(60+1.5*a-0.002*a*a);
+  if(q===9) v+=30/(1+Math.exp(-(a-230)/22));     // premium-home step: an interaction only depth≥2 can find
+  return v;
+}
+function sigmaA(a,scale){return (12+0.055*a)*scale}
+function genData(n,noiseScale,r){
+  const X=[],y=[];
+  for(let i=0;i<n;i++){
+    const a=55+245*Math.pow(r(),0.85);
+    const q=QUALS[Math.floor(r()*3)];
+    const g=(function(){let u=1-r(),v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)})();
+    X.push([a,q]); y.push(fTrue(a,q)+sigmaA(a,noiseScale)*g);
+  }
+  return {X,y};
+}
+
+/* ---------- regression tree (exact greedy SSE) ---------- */
+function fitTree(X,y,idx,opt,r){
+  function leafOf(ids,depth){const n=ids.length;let s=0;for(const i of ids)s+=y[i];return{leaf:true,n,depth,value:s/n};}
+  function build(ids,depth){
+    const n=ids.length;
+    if(depth>=opt.maxDepth||n<2*opt.minLeaf) return leafOf(ids,depth);
+    let feats=[0,1];
+    if(opt.maxFeatures<2){feats=[r()<0.5?0:1];}
+    let best=null;
+    let sAll=0,s2All=0;for(const i of ids){sAll+=y[i];s2All+=y[i]*y[i];}
+    const sseP=s2All-sAll*sAll/n;
+    for(const f of feats){
+      const ord=[...ids].sort((p,q2)=>X[p][f]-X[q2][f]);
+      let sL=0,s2L=0;
+      for(let k=0;k<n-1;k++){
+        const i=ord[k]; sL+=y[i]; s2L+=y[i]*y[i];
+        const nL=k+1,nR=n-nL;
+        if(nL<opt.minLeaf||nR<opt.minLeaf) continue;
+        if(X[ord[k]][f]===X[ord[k+1]][f]) continue;
+        const sR=sAll-sL,s2R=s2All-s2L;
+        const sse=(s2L-sL*sL/nL)+(s2R-sR*sR/nR);
+        if(best===null||sse<best.sse) best={sse,f,thr:(X[ord[k]][f]+X[ord[k+1]][f])/2,ord:null,k};
+      }
+    }
+    if(best===null||sseP-best.sse<1e-9) return leafOf(ids,depth);
+    const L=[],R=[];for(const i of ids){(X[i][best.f]<best.thr?L:R).push(i);}
+    return {leaf:false,n,depth,f:best.f,thr:best.thr,gain:sseP-best.sse,left:build(L,depth+1),right:build(R,depth+1)};
+  }
+  return build(idx,0);
+}
+function predTree(t,x){while(!t.leaf){t=x[t.f]<t.thr?t.left:t.right;}return t.value;}
+function treeStats(t){let nodes=0,leaves=0,dmax=0;(function w(n){nodes++;dmax=Math.max(dmax,n.depth);if(n.leaf){leaves++;return;}w(n.left);w(n.right);})(t);return{nodes,leaves,depth:dmax};}
+
+/* ---------- models ---------- */
+function fitModel(data,P,r){
+  const n=data.X.length, idxAll=[...Array(n).keys()];
+  if(P.model==='tree'){
+    const t=fitTree(data.X,data.y,idxAll,{maxDepth:P.depth,minLeaf:P.minLeaf,maxFeatures:P.mf},r);
+    return {kind:'tree',trees:[t],predict:x=>predTree(t,x)};
+  }
+  if(P.model==='forest'){
+    const trees=[];
+    for(let b=0;b<P.nEst;b++){
+      const ids=Array.from({length:n},()=>Math.floor(r()*n));
+      trees.push(fitTree(data.X,data.y,ids,{maxDepth:P.depth,minLeaf:P.minLeaf,maxFeatures:P.mf},r));
+    }
+    return {kind:'forest',trees,predict:x=>{let s=0;for(const t of trees)s+=predTree(t,x);return s/trees.length;}};
+  }
+  // gbm
+  const mean=data.y.reduce((a,b)=>a+b,0)/n;
+  const F=new Array(n).fill(mean), trees=[], rounds=[];
+  const resid=()=>data.y.map((v,i)=>v-F[i]);
+  for(let m=0;m<P.nEst;m++){
+    const rvec=resid();
+    rounds.push({resid:rvec.slice()});
+    const t=fitTree(data.X,rvec,idxAll,{maxDepth:P.depth,minLeaf:P.minLeaf,maxFeatures:P.mf},r);
+    trees.push(t);
+    for(let i=0;i<n;i++) F[i]+=P.lr*predTree(t,data.X[i]);
+  }
+  return {kind:'gbm',trees,rounds,base:mean,
+    predict:(x,upto)=>{const M=(upto===undefined)?trees.length:upto;let s=mean;for(let m=0;m<M;m++)s+=P.lr*predTree(trees[m],x);return s;}};
+}
+
+/* ---------- state ---------- */
+const S={model:'tree'};
+function readP(){
+  return {model:S.model,
+    depth:+el('depth').value, minLeaf:+el('minleaf').value, nEst:+el('nest').value,
+    mf:+el('mf').value, lr:lrVal(), nTrain:+el('ntrain').value, noise:+el('noise').value/100};
+}
+function lrVal(){const v=+el('lr').value/100; return +(0.02*Math.pow(50,v)).toFixed(3);} // 0.02 → 1.0 log scale
+function el(id){return document.getElementById(id)}
+let train=null, test=null, model=null, P=null, bvResult=null;
+
+/* ---------- svg helpers ---------- */
+function S$(tag,attrs,parent){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e;}
+function clear(id){const s=el(id);while(s.firstChild)s.removeChild(s.firstChild);return s;}
+function scaler(d0,d1,r0,r1){return v=>r0+(v-d0)/(d1-d0)*(r1-r0)}
+function axis(svg,xs,ys,xlab,ylab,W,H,pad){
+  S$('line',{x1:pad.l,y1:H-pad.b,x2:W-pad.r,y2:H-pad.b,stroke:css('--baseline'),'stroke-width':1},svg);
+  S$('line',{x1:pad.l,y1:pad.t,x2:pad.l,y2:H-pad.b,stroke:css('--baseline'),'stroke-width':1},svg);
+  const tx=S$('text',{x:(pad.l+W-pad.r)/2,y:H-4,'text-anchor':'middle','font-size':10.5,fill:css('--muted')},svg);tx.textContent=xlab;
+  const ty=S$('text',{x:10,y:(pad.t+H-pad.b)/2,'text-anchor':'middle','font-size':10.5,fill:css('--muted'),transform:`rotate(-90 10 ${(pad.t+H-pad.b)/2})`},svg);ty.textContent=ylab;
+}
+function gridlines(svg,yticks,ys,W,pad,fmt){
+  for(const v of yticks){const y=ys(v);
+    S$('line',{x1:pad.l,y1:y,x2:W-pad.r,y2:y,stroke:css('--grid'),'stroke-width':1},svg);
+    const t=S$('text',{x:pad.l-5,y:y+3,'text-anchor':'end','font-size':9.5,fill:css('--muted')},svg);t.textContent=fmt(v);}
+}
+function pathOf(pts){return pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');}
+
+/* ---------- main prediction plot ---------- */
+const AMIN=50,AMAX=305,PMIN=0,PMAX=430;
+function drawMain(){
+  const svg=clear('plot'); const W=700,H=350,pad={l:46,r:10,t:8,b:30};
+  const xs=scaler(AMIN,AMAX,pad.l,W-pad.r), ys=scaler(PMIN,PMAX,H-pad.b,pad.t);
+  gridlines(svg,[0,100,200,300,400],ys,W,pad,v=>v);
+  axis(svg,xs,ys,'living area (m²)','price (£k)',W,H,pad);
+  const QC=QCOL();
+  for(let i=0;i<train.X.length;i++){
+    const [a,q]=train.X[i];
+    S$('circle',{cx:xs(a),cy:ys(train.y[i]),r:2.6,fill:QC[q],'fill-opacity':0.5},svg);
+  }
+  if(S.model==='gbm'){ // mark the price-assembly point
+    const xp=paPoint(), yv=model.predict(xp);
+    const g1=S$('line',{x1:xs(xp[0])-6,y1:ys(yv)-6,x2:xs(xp[0])+6,y2:ys(yv)+6,stroke:css('--ink'),'stroke-width':2},svg);
+    const g2=S$('line',{x1:xs(xp[0])-6,y1:ys(yv)+6,x2:xs(xp[0])+6,y2:ys(yv)-6,stroke:css('--ink'),'stroke-width':2},svg);
+    const lb=S$('text',{x:xs(xp[0])+9,y:ys(yv)-8,'font-size':9.5,'font-weight':700,fill:css('--ink')},svg);lb.textContent='assembled below';
+  }
+  const grid=[];for(let a=AMIN;a<=AMAX;a+=2)grid.push(a);
+  for(const q of QUALS){
+    S$('path',{d:pathOf(grid.map(a=>[xs(a),ys(fTrue(a,q))])),fill:'none',stroke:css('--ink'),'stroke-width':1.1,'stroke-dasharray':'5 4',opacity:0.55},svg);
+    const pts=grid.map(a=>[xs(a),ys(model.predict([a,q]))]);
+    S$('path',{d:pathOf(pts),fill:'none',stroke:QC[q],'stroke-width':2.2},svg);
+  }
+  const lg=el('plotLegend'); lg.innerHTML='';
+  for(const q of QUALS) lg.innerHTML+=`<span><span class="sw" style="background:${QC[q]}"></span>${QNAME[q]} — model</span>`;
+  lg.innerHTML+=`<span><span class="sw" style="background:${css('--ink')};height:0;border-top:2px dashed ${css('--ink')}"></span>true function</span>
+  <span><span class="sw" style="background:${QC[6]};opacity:.45;height:8px;width:8px;border-radius:50%"></span>training sample</span>`;
+  // metrics
+  const mseOf=(d)=>{let s=0;for(let i=0;i<d.X.length;i++){const e2=d.y[i]-model.predict(d.X[i]);s+=e2*e2;}return s/d.X.length;};
+  const tr=Math.sqrt(mseOf(train)), te=Math.sqrt(mseOf(test));
+  const st=model.kind==='tree'?treeStats(model.trees[0]):null;
+  el('chips').innerHTML=
+    `<span class="chip">train RMSE <b>£${tr.toFixed(1)}k</b></span>
+     <span class="chip">test RMSE <b>£${te.toFixed(1)}k</b></span>
+     <span class="chip">gap <b>${(te-tr).toFixed(1)}</b> ← overfit indicator</span>`+
+    (st?`<span class="chip">tree: <b>${st.nodes}</b> nodes · <b>${st.leaves}</b> leaves · depth <b>${st.depth}</b></span>`:
+     `<span class="chip">${model.kind==='forest'?'forest of':'boosted'} <b>${model.trees.length}</b> trees</span>`);
+}
+
+/* ---------- tree structure ---------- */
+function drawTree(){
+  const svg=clear('treePlot');
+  const which=Math.min(+el('which').value,model.trees.length)-1;
+  const t=model.trees[S.model==='tree'?0:which];
+  const st=treeStats(t);
+  const rowH=46, H=Math.max(140,(st.depth+1)*rowH+40);
+  let leafCount=0;
+  (function assign(n){ if(n.leaf){n.x=leafCount++; return;} assign(n.left); assign(n.right); n.x=(n.left.x+n.right.x)/2; })(t);
+  const colW=Math.max(52,Math.min(110,900/Math.max(1,leafCount)));
+  const W=Math.max(700,leafCount*colW+60);
+  svg.setAttribute('width',W); svg.setAttribute('height',H);
+  const px=n=>30+n.x*colW+colW/2, py=n=>24+n.depth*rowH;
+  for(let d=0;d<=st.depth;d++){const t2=S$('text',{x:4,y:24+d*rowH+4,'font-size':9.5,fill:css('--muted')},svg);t2.textContent='d'+d;}
+  (function edges(n){ if(n.leaf)return;
+    for(const c of [n.left,n.right]) S$('line',{x1:px(n),y1:py(n)+11,x2:px(c),y2:py(c)-11,stroke:css('--baseline'),'stroke-width':1.2},svg);
+    const lt=S$('text',{x:(px(n)+px(n.left))/2-4,y:(py(n)+py(n.left))/2+3,'font-size':9,fill:css('--muted'),'text-anchor':'end'},svg);lt.textContent='yes';
+    const rt=S$('text',{x:(px(n)+px(n.right))/2+4,y:(py(n)+py(n.right))/2+3,'font-size':9,fill:css('--muted')},svg);rt.textContent='no';
+    edges(n.left);edges(n.right);})(t);
+  (function nodes(n){
+    const x=px(n),y=py(n);
+    if(n.leaf){
+      S$('rect',{x:x-24,y:y-11,width:48,height:24,rx:5,fill:css('--aqua'),'fill-opacity':0.16,stroke:css('--aqua'),'stroke-width':1.3},svg);
+      const v=S$('text',{x,y:y+0,'text-anchor':'middle','font-size':9.6,'font-weight':700,fill:css('--ink')},svg);
+      v.textContent=(S.model==='gbm'?(n.value>=0?'+':''):'£')+n.value.toFixed(0)+(S.model==='gbm'?'':'k');
+      const c=S$('text',{x,y:y+10,'text-anchor':'middle','font-size':8.4,fill:css('--ink2')},svg);c.textContent='n='+n.n;
+      return;
+    }
+    S$('rect',{x:x-34,y:y-11,width:68,height:22,rx:5,fill:css('--blue'),'fill-opacity':0.14,stroke:css('--blue'),'stroke-width':1.3},svg);
+    const s=S$('text',{x,y:y-0.5,'text-anchor':'middle','font-size':9.4,'font-weight':700,fill:css('--ink')},svg);
+    s.textContent=(n.f===0?'area < ':'qual < ')+n.thr.toFixed(n.f===0?0:1);
+    const c=S$('text',{x,y:y+9,'text-anchor':'middle','font-size':8.2,fill:css('--ink2')},svg);c.textContent='n='+n.n;
+    nodes(n.left);nodes(n.right);
+  })(t);
+  el('treeCap').innerHTML =
+    `<b>${st.nodes}</b> nodes = <b>${st.nodes-st.leaves}</b> internal (blue: a split rule — feature + threshold) + <b>${st.leaves}</b> leaves (green: a constant ${S.model==='gbm'?'<i>correction to the residual</i>':'prediction, the mean of its n points'}). `+
+    `Depth = longest path of questions (${st.depth}). Every leaf is one region R<sub>m</sub>; the model is f(x)=Σ c<sub>m</sub>·1{x∈R<sub>m</sub>}.`+
+    (S.model!=='tree'?` Showing ${S.model==='forest'?'forest member':'boosting round'} #${which+1} of ${model.trees.length}.`:``);
+  // slider visibility/limits
+  el('ctl_which').classList.toggle('hidden',S.model==='tree');
+  el('which').max=model.trees.length; el('v_which').textContent=Math.min(+el('which').value,model.trees.length);
+  el('treeTitle').textContent = S.model==='tree'?'Tree anatomy':(S.model==='forest'?'Tree anatomy — one member of the forest':'Tree anatomy — one boosting round (fits residuals!)');
+}
+
+/* ---------- boosting inspector ---------- */
+function drawBoost(){
+  const card=el('boostCard');
+  if(S.model!=='gbm'){card.classList.add('hidden');return;}
+  card.classList.remove('hidden');
+  el('round').max=model.trees.length;
+  const m=Math.min(+el('round').value,model.trees.length); el('v_round').textContent=m+' / '+model.trees.length;
+  // generation plot: y, F_{m-1}, pseudo-target gaps, F_m
+  {
+    const svg=clear('genPlot'); const W=430,H=230,pad={l:44,r:8,t:8,b:28};
+    const xs=scaler(AMIN,AMAX,pad.l,W-pad.r), ys=scaler(PMIN,PMAX,H-pad.b,pad.t);
+    gridlines(svg,[100,200,300,400],ys,W,pad,v=>v);
+    axis(svg,xs,ys,'living area (m²) — quality = Good','price (£k)',W,H,pad);
+    const grid=[];for(let a=AMIN;a<=AMAX;a+=2)grid.push(a);
+    // ensemble before and after this round (Good slice)
+    S$('path',{d:pathOf(grid.map(a=>[xs(a),ys(model.predict([a,6],m-1))])),fill:'none',stroke:css('--blue'),'stroke-width':2.2},svg);
+    S$('path',{d:pathOf(grid.map(a=>[xs(a),ys(model.predict([a,6],m))])),fill:'none',stroke:css('--blue'),'stroke-width':1.5,'stroke-dasharray':'5 4'},svg);
+    // Good-quality training points: dot + orange gap segment (the pseudo-target)
+    for(let i=0;i<train.X.length;i++){
+      if(train.X[i][1]!==6) continue;
+      const a=train.X[i][0], yv=train.y[i], Fv=model.predict(train.X[i],m-1);
+      S$('line',{x1:xs(a),y1:ys(Fv),x2:xs(a),y2:ys(yv),stroke:css('--orange'),'stroke-width':1.6,'stroke-opacity':0.75},svg);
+      S$('circle',{cx:xs(a),cy:ys(yv),r:2.8,fill:css('--blue'),'fill-opacity':0.75},svg);
+    }
+    const l1=S$('text',{x:pad.l+6,y:pad.t+12,'font-size':10,fill:css('--blue'),'font-weight':600},svg);
+    l1.textContent='F before round '+m+'  (dashed: after +ν·tree)';
+    const l2=S$('text',{x:pad.l+6,y:pad.t+24,'font-size':10,fill:css('--orange'),'font-weight':600},svg);
+    l2.textContent='orange gaps = pseudo-targets r = y − F';
+  }
+  // residual plot
+  {
+    const svg=clear('residPlot'); const W=430,H=230,pad={l:44,r:8,t:8,b:28};
+    const rvec=model.rounds[m-1].resid;
+    let lim=10;for(const v of rvec)lim=Math.max(lim,Math.abs(v));lim*=1.05;
+    const xs=scaler(AMIN,AMAX,pad.l,W-pad.r), ys=scaler(-lim,lim,H-pad.b,pad.t);
+    gridlines(svg,[-Math.round(lim*0.8),0,Math.round(lim*0.8)],ys,W,pad,v=>v);
+    axis(svg,xs,ys,'living area (m²)','residual = −gradient (£k)',W,H,pad);
+    S$('line',{x1:pad.l,y1:ys(0),x2:W-pad.r,y2:ys(0),stroke:css('--baseline'),'stroke-width':1.4},svg);
+    const QC=QCOL();
+    for(let i=0;i<train.X.length;i++)
+      S$('circle',{cx:xs(train.X[i][0]),cy:ys(rvec[i]),r:2.4,fill:QC[train.X[i][1]],'fill-opacity':0.5},svg);
+    const t=model.trees[m-1],grid=[];for(let a=AMIN;a<=AMAX;a+=2)grid.push(a);
+    // show tree's fit for quality = Good (q=6) slice
+    S$('path',{d:pathOf(grid.map(a=>[xs(a),ys(predTree(t,[a,6]))])),fill:'none',stroke:css('--orange'),'stroke-width':2.2},svg);
+    S$('path',{d:pathOf(grid.map(a=>[xs(a),ys(P.lr*predTree(t,[a,6]))])),fill:'none',stroke:css('--orange'),'stroke-width':1.6,'stroke-dasharray':'4 4'},svg);
+    const lb=S$('text',{x:W-pad.r-4,y:pad.t+12,'text-anchor':'end','font-size':10,fill:css('--orange'),'font-weight':600},svg);
+    lb.textContent='tree  vs  ν·tree (ν='+P.lr+')  — Good slice';
+  }
+  // loss curves
+  {
+    const svg=clear('lossPlot'); const W=310,H=230,pad={l:44,r:8,t:8,b:28};
+    const M=model.trees.length;
+    const Ftr=new Array(train.X.length).fill(model.base), Fte=new Array(test.X.length).fill(model.base);
+    const trE=[],teE=[];
+    const rms=(F,d)=>{let s=0;for(let i=0;i<d.X.length;i++){const e=d.y[i]-F[i];s+=e*e;}return Math.sqrt(s/d.X.length);};
+    trE.push(rms(Ftr,train)); teE.push(rms(Fte,test));
+    for(let k=0;k<M;k++){
+      for(let i=0;i<train.X.length;i++)Ftr[i]+=P.lr*predTree(model.trees[k],train.X[i]);
+      for(let i=0;i<test.X.length;i++)Fte[i]+=P.lr*predTree(model.trees[k],test.X[i]);
+      trE.push(rms(Ftr,train)); teE.push(rms(Fte,test));
+    }
+    const ymax=Math.max(...teE)*1.05;
+    const xs=scaler(0,M,pad.l,W-pad.r), ys=scaler(0,ymax,H-pad.b,pad.t);
+    gridlines(svg,[Math.round(ymax*0.3),Math.round(ymax*0.6),Math.round(ymax*0.9)],ys,W,pad,v=>v);
+    axis(svg,xs,ys,'rounds','RMSE (£k)',W,H,pad);
+    S$('path',{d:pathOf(trE.map((v,i)=>[xs(i),ys(v)])),fill:'none',stroke:css('--muted'),'stroke-width':1.6},svg);
+    S$('path',{d:pathOf(teE.map((v,i)=>[xs(i),ys(v)])),fill:'none',stroke:css('--blue'),'stroke-width':2.2},svg);
+    let bi=0;for(let i=1;i<teE.length;i++)if(teE[i]<teE[bi])bi=i;
+    S$('path',{d:`M ${xs(bi)} ${ys(teE[bi])-9} l -5 -8 l 10 0 z`,fill:css('--blue')},svg);
+    S$('line',{x1:xs(m),y1:pad.t,x2:xs(m),y2:H-pad.b,stroke:css('--orange'),'stroke-width':1.2,'stroke-dasharray':'3 3'},svg);
+    const l1=S$('text',{x:W-pad.r-4,y:pad.t+12,'text-anchor':'end','font-size':10,fill:css('--blue'),'font-weight':600},svg);l1.textContent='test';
+    const l2=S$('text',{x:W-pad.r-4,y:pad.t+24,'text-anchor':'end','font-size':10,fill:css('--muted'),'font-weight':600},svg);l2.textContent='train';
+  }
+}
+
+/* ---------- price assembly (gbm) ---------- */
+S.paQ=6;
+function paPoint(){return [ +el('pa_area').value, S.paQ ];}
+function drawAssembly(){
+  const card=el('assembleCard');
+  if(S.model!=='gbm'){card.classList.add('hidden');return;}
+  card.classList.remove('hidden');
+  const x=paPoint(); el('v_pa_area').textContent=x[0]+' m²';
+  const M=model.trees.length, leaf=[],cum=[model.base];
+  for(let m=0;m<M;m++){leaf.push(predTree(model.trees[m],x)); cum.push(cum[m]+P.lr*leaf[m]);}
+  const final=cum[M];
+  // table: F0, first 6 rounds, summary of the rest, final
+  const fmt=v=>(v>=0?'+':'')+v.toFixed(1);
+  let rows=`<tr><th style="text-align:left">term</th><th>leaf</th><th>ν·leaf</th><th>running F</th></tr>`;
+  rows+=`<tr><td>F₀ = mean(y)</td><td>—</td><td>—</td><td><b>£${model.base.toFixed(1)}k</b></td></tr>`;
+  const show=Math.min(6,M);
+  for(let m=0;m<show;m++)
+    rows+=`<tr><td>round ${m+1}</td><td style="color:var(--orange)">${fmt(leaf[m])}</td><td style="color:var(--orange)">${fmt(P.lr*leaf[m])}</td><td>£${cum[m+1].toFixed(1)}k</td></tr>`;
+  if(M>show){
+    const rest=final-cum[show];
+    rows+=`<tr><td>rounds ${show+1}–${M}</td><td colspan="2" style="color:var(--orange)">${fmt(rest)} together</td><td>£${final.toFixed(1)}k</td></tr>`;
+  }
+  rows+=`<tr><td colspan="3"><b>assembled price</b></td><td><b style="color:var(--blue)">£${final.toFixed(1)}k</b></td></tr>`;
+  el('paTable').innerHTML=`<table style="border-collapse:collapse;width:100%">${rows}</table>
+    <style>#paTable td,#paTable th{border-bottom:1px solid var(--grid);padding:2px 6px;text-align:right;font-variant-numeric:tabular-nums}#paTable td:first-child,#paTable th:first-child{text-align:left}</style>`;
+  // convergence step plot
+  const svg=clear('paPlot'); const W=430,H=250,pad={l:46,r:10,t:10,b:30};
+  let lo=Math.min(...cum,final),hi=Math.max(...cum,final); const m0=(hi-lo)*0.15+1; lo-=m0; hi+=m0;
+  const xs=scaler(0,M,pad.l,W-pad.r), ys=scaler(lo,hi,H-pad.b,pad.t);
+  gridlines(svg,[Math.round(lo+ (hi-lo)*0.25),Math.round(lo+(hi-lo)*0.55),Math.round(lo+(hi-lo)*0.85)],ys,W,pad,v=>v);
+  axis(svg,xs,ys,'rounds accumulated','running F (£k)',W,H,pad);
+  S$('line',{x1:pad.l,y1:ys(final),x2:W-pad.r,y2:ys(final),stroke:css('--blue'),'stroke-width':1,'stroke-dasharray':'4 4',opacity:0.7},svg);
+  const tv=fTrue(x[0],x[1]);
+  if(tv>lo&&tv<hi){S$('line',{x1:pad.l,y1:ys(tv),x2:W-pad.r,y2:ys(tv),stroke:css('--ink'),'stroke-width':1,'stroke-dasharray':'5 4',opacity:0.5},svg);
+    const tl=S$('text',{x:W-pad.r-4,y:ys(tv)-4,'text-anchor':'end','font-size':9.5,fill:css('--ink2')},svg);tl.textContent='truth';}
+  // step path
+  const pts=[];for(let k=0;k<=M;k++){pts.push([xs(k),ys(cum[k])]); if(k<M)pts.push([xs(k+1),ys(cum[k])]);}
+  S$('path',{d:pathOf(pts),fill:'none',stroke:css('--orange'),'stroke-width':1.8},svg);
+  S$('circle',{cx:xs(0),cy:ys(cum[0]),r:3.5,fill:css('--ink')},svg);
+  const bl=S$('text',{x:xs(0)+5,y:ys(cum[0])-6,'font-size':9.5,fill:css('--ink2')},svg);bl.textContent='F₀';
+  const fl=S$('text',{x:W-pad.r-4,y:ys(final)+12,'text-anchor':'end','font-size':10,'font-weight':700,fill:css('--blue')},svg);
+  fl.textContent='£'+final.toFixed(1)+'k';
+}
+
+/* ---------- bias-variance lab ---------- */
+function runBV(){
+  const R=+el('bvR').value, grid=[];for(let a=AMIN;a<=AMAX;a+=5)grid.push(a);
+  const curves=[];
+  const r2=mulberry32(999+seed);
+  for(let rep=0;rep<R;rep++){
+    const d=genData(P.nTrain,P.noise,r2);
+    const mdl=fitModel(d,P,r2);
+    curves.push(grid.map(a=>mdl.predict([a,6])));
+  }
+  const meanC=grid.map((_,j)=>curves.reduce((s,c)=>s+c[j],0)/R);
+  let b2=0,va=0,no=0;
+  for(let j=0;j<grid.length;j++){
+    const t=fTrue(grid[j],6);
+    b2+=(meanC[j]-t)**2;
+    va+=curves.reduce((s,c)=>s+(c[j]-meanC[j])**2,0)/R;
+    no+=sigmaA(grid[j],P.noise)**2;
+  }
+  b2/=grid.length; va/=grid.length; no/=grid.length;
+  bvResult={grid,curves,meanC,b2,va,no,R};
+  drawBV();
+}
+function drawBV(){
+  const card=el('bvCard');
+  if(!bvResult){
+    clear('bvPlot');clear('bvBars');
+    const svg=el('bvPlot');
+    const t=S$('text',{x:215,y:125,'text-anchor':'middle','font-size':12,fill:css('--muted')},svg);
+    t.textContent='press “bias–var lab” to run 30 retrainings of the current model';
+    return;
+  }
+  const {grid,curves,meanC,b2,va,no,R}=bvResult;
+  { const svg=clear('bvPlot'); const W=430,H=250,pad={l:44,r:8,t:8,b:28};
+    const xs=scaler(AMIN,AMAX,pad.l,W-pad.r), ys=scaler(50,380,H-pad.b,pad.t);
+    axis(svg,xs,ys,'living area (m²)  —  quality = Good','price (£k)',W,H,pad);
+    for(const c of curves)
+      S$('path',{d:pathOf(grid.map((a,j)=>[xs(a),ys(c[j])])),fill:'none',stroke:css('--blue'),'stroke-width':1,'stroke-opacity':0.18},svg);
+    S$('path',{d:pathOf(grid.map((a,j)=>[xs(a),ys(meanC[j])])),fill:'none',stroke:css('--blue'),'stroke-width':2.6},svg);
+    S$('path',{d:pathOf(grid.map(a=>[xs(a),ys(fTrue(a,6))])),fill:'none',stroke:css('--ink'),'stroke-width':1.4,'stroke-dasharray':'5 4'},svg);
+  }
+  { const svg=clear('bvBars'); const W=430,H=250,pad={l:46,r:10,t:16,b:40};
+    const vaR=va/R, tot=b2+va+no, totR=b2+vaR+no, ymax=tot*1.12;
+    const ys=scaler(0,ymax,H-pad.b,pad.t);
+    const items=[
+      ['bias²','(both)',b2,css('--orange'),0.8],
+      ['variance','1 model',va,css('--blue'),0.8],
+      ['variance','f̄_R = ÷'+R,vaR,css('--blue'),0.35],
+      ['noise','(both)',no,css('--muted'),0.8],
+      ['total','1 model',tot,css('--ink'),0.25],
+      ['total','f̄_R',totR,css('--ink'),0.12]];
+    const bw=(W-pad.l-pad.r)/items.length;
+    gridlines(svg,[Math.round(ymax/3),Math.round(2*ymax/3)],ys,W,pad,v=>v);
+    items.forEach(([nm,sub,v,col,op],i)=>{
+      const x=pad.l+i*bw+bw*0.15;
+      S$('rect',{x,y:ys(v),width:bw*0.7,height:Math.max(1.5,(H-pad.b)-ys(v)),fill:col,'fill-opacity':op,rx:3,stroke:col,'stroke-width':op<0.3?1.2:0},svg);
+      const t1=S$('text',{x:x+bw*0.35,y:ys(v)-4,'text-anchor':'middle','font-size':10,'font-weight':700,fill:css('--ink')},svg);t1.textContent=v<10?v.toFixed(1):v.toFixed(0);
+      const t2=S$('text',{x:x+bw*0.35,y:H-22,'text-anchor':'middle','font-size':9.8,fill:css('--ink2')},svg);t2.textContent=nm;
+      const t3=S$('text',{x:x+bw*0.35,y:H-10,'text-anchor':'middle','font-size':8.8,fill:css('--muted')},svg);t3.textContent=sub;
+    });
+    el('bvCap').innerHTML=`Mean over grid, units k£² (additive). <b>One retraining:</b> <b style="color:${css('--orange')}">bias² ${b2.toFixed(0)}</b> + <b style="color:${css('--blue')}">variance ${va.toFixed(0)}</b> + noise ${no.toFixed(0)} ≈ ${tot.toFixed(0)}. <b>Averaged predictor f̄_R</b> (mean of the R=${R} strands — the solid blue curve, used as a model): same bias & noise, variance ÷ R → ${vaR.toFixed(1)}, total ≈ ${totR.toFixed(0)}. Independent worlds ⇒ full 1/R decay, no ρ-floor — idealised bagging. Config: ${P.model}, depth ${P.depth}${P.model!=='tree'?', '+P.nEst+' trees':''}${P.model==='gbm'?', ν='+P.lr:''}.`;
+  }
+}
+
+/* ---------- orchestration ---------- */
+function refit(){
+  P=readP();
+  rng=mulberry32(seed);
+  train=genData(P.nTrain,P.noise,rng);
+  test=genData(400,P.noise,rng);
+  model=fitModel(train,P,rng);
+  bvResult=null;
+  drawMain(); drawTree(); drawBoost(); drawAssembly(); drawBV(); syncLabels();
+}
+function syncLabels(){
+  el('v_depth').textContent=P.depth;
+  el('v_minleaf').textContent=P.minLeaf;
+  el('v_nest').textContent=P.nEst;
+  el('v_mf').textContent=P.mf+' of 2';
+  el('v_lr').textContent=P.lr;
+  el('v_ntrain').textContent=P.nTrain;
+  el('v_noise').textContent=P.noise.toFixed(1)+'×';
+  el('ctl_nest').classList.toggle('hidden',S.model==='tree');
+  el('ctl_lr').classList.toggle('hidden',S.model!=='gbm');
+  el('modelHint').textContent = S.model==='tree' ?
+    'one greedy CART regression tree — watch anatomy & instability' :
+    S.model==='forest' ? 'bootstrap + feature-subsampled deep trees, averaged — variance machine' :
+    'shallow trees fitted sequentially to residuals (gradients), shrunk by ν — bias machine';
+  el('predTitle').textContent='Prediction vs truth — '+({tree:'single tree',forest:'random forest',gbm:'gradient boosting'})[S.model];
+}
+for(const id of ['depth','minleaf','nest','mf','lr','ntrain','noise'])
+  el(id).addEventListener('input',()=>refit());
+el('which').addEventListener('input',()=>drawTree());
+el('round').addEventListener('input',()=>drawBoost());
+el('pa_area').addEventListener('input',()=>{drawAssembly();drawMain();});
+document.querySelectorAll('#paQSeg button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('#paQSeg button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); S.paQ=+b.dataset.q; drawAssembly(); drawMain();
+}));
+el('reroll').addEventListener('click',()=>{seed=(seed*7+3)%100000;refit();});
+el('bvbtn').addEventListener('click',()=>runBV());
+el('bvR').addEventListener('input',()=>{el('v_bvR').textContent=el('bvR').value;});
+document.querySelectorAll('#modelSeg button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('#modelSeg button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); S.model=b.dataset.m;
+  if(S.model==='gbm'&&+el('depth').value>3)el('depth').value=2;
+  refit();
+}));
+refit();
+</script>
+</body>
+</html>
