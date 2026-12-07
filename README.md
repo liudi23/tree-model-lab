@@ -2,7 +2,7 @@
 
 **An interactive, single-file visual laboratory for tree-based machine learning** — decision trees, random forests and gradient boosting, fitted live in your browser on data with a *known* true function, so that bias and variance are not formulas but pictures.
 
-**▶ Live demo:** https://YOURUSERNAME.github.io/diliu-github/ *(or just open `index.html` — no server, no installation, no internet needed)*
+**▶ Live demo:** https://USER.github.io/tree-model-lab/ *(or just open `index.html` — no server, no installation, no internet needed)*
 
 ![Tree Model Lab screenshot](docs/screenshot.png)
 
@@ -44,10 +44,10 @@ Replace `genData()` in `index.html` with a loader for your CSV — the fitting c
 
 ## Prior art
 
-- A. Rogozhnikov — [Gradient boosting explained (interactive)](https://arogozhnikov.github.io/2016/06/24/gradient_boosting_explained.html) and the [GBM playground](https://arogozhnikov.github.io/2016/07/05/gradient_boosting_playground.html)
+- A. Rogozhnikov — [Gradient boosting explained (interactive)](https://USER.github.io/tree-model-lab/06/24/gradient_boosting_explained.html) and the [GBM playground](https://arogozhnikov.github.io/2016/07/05/gradient_boosting_playground.html)
 - [R2D3 — A visual introduction to machine learning](http://www.r2d3.us/)
 - [dtreeviz](https://github.com/parrt/dtreeviz) — publication-quality plots of fitted sklearn/XGBoost trees
-- [A decision-tree playground](https://nlhlong01.github.io/playground/decisiontree.html)
+- [A decision-tree playground](https://USER.github.io/tree-model-lab/decisiontree.html)
 
 ## About
 
